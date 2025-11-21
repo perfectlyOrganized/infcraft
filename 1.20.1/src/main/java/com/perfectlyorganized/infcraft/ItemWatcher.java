@@ -23,6 +23,7 @@ import net.minecraft.util.Tuple;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.Potion;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -93,24 +94,28 @@ public class ItemWatcher {
                 Tuple<ItemEntity, ItemEntity> combination = combinationOrOptional.get();
                 
                 String saveString = Util.getCombinationString(combination.getA()) + ", " + Util.getCombinationString(combination.getB());
-                Optional<AIResponse> itemResult = Optional.empty();
+                Optional<ItemCombinationResponse> itemResult = Optional.empty();
                 try {
                     Path path = Config.infcraftDir.resolve("combinations.txt");
                     List<String> combinations = Files.readAllLines(path);
                     if (combinations.contains(saveString)) {
                         int index = combinations.indexOf(saveString);
                         String result = combinations.get(index + 1);
-                        itemResult = Optional.ofNullable(builder.fromJson(result, AIResponse.class));
+                        itemResult = Optional.ofNullable(builder.fromJson(result, ItemCombinationResponse.class));
                     }
                 } catch (IOException e) {
                     e.printStackTrace();
+                }
+                
+                if (Util.isItemPotion(combination.getA().getItem().getItem()) || Util.isItemPotion(combination.getB().getItem().getItem())) {
+                    Ai.combinePotionWithAI(saveString);
                 }
 
                 if (!itemResult.isPresent()) {
                     if (Math.random() < Config.chanceOfRandom) {
                         itemResult = Optional.ofNullable(Util.getRandomItemResult());
                     } else {
-                        Ai.callAPI(saveString).thenAccept(result -> {
+                        Ai.combineWithAI(saveString).thenAccept(result -> {
                             if (result.isPresent()) {
                                 replaceItems(result.get(), combination, saveString, false);
                             }
@@ -124,7 +129,7 @@ public class ItemWatcher {
                     processing = false;
                     return;
                 }
-                AIResponse result = itemResult.get();
+                ItemCombinationResponse result = itemResult.get();
 
                 replaceItems(result, combination, saveString, true);
                 processing = false;
@@ -132,7 +137,7 @@ public class ItemWatcher {
         }
     }
 
-    public static void replaceItems(AIResponse result, Tuple<ItemEntity, ItemEntity> combination, String saveString, Boolean saved) {
+    public static void replaceItems(ItemCombinationResponse result, Tuple<ItemEntity, ItemEntity> combination, String saveString, Boolean saved) {
         try {
             Path path = Config.infcraftDir.resolve("combinations.txt");
             List<String> combinations = Files.readAllLines(path);
@@ -171,12 +176,12 @@ public class ItemWatcher {
     }
 }
 
-class AIResponse {
-    AIResponse(int count, String id) {
+class ItemCombinationResponse {
+    ItemCombinationResponse(int count, String id) {
         this.count = count;
         this.id = id;
     }
-    AIResponse(int count, String id, String reason) {
+    ItemCombinationResponse(int count, String id, String reason) {
         this.count = count;
         this.id = id;
         this.reason = reason;
@@ -184,6 +189,23 @@ class AIResponse {
     int count;
     String id;
     String reason;
+}
+
+enum PotionType {
+    SPLASH,
+    LINGERING,
+    INSTANT
+}
+class PotionEffect {
+    String id;
+    int strength;
+    int duration;
+}
+class PotionCombinationResponse {
+    String id;
+    String name;
+    List<PotionEffect> effects;
+    PotionType type;
 }
 
 class InputItem {
@@ -196,7 +218,7 @@ class InputItem {
     UUID uuid;
 }
 class ItemCombination {
-    AIResponse result;
+    ItemCombinationResponse result;
     InputItem firstItem;
     InputItem lastItem;
 }

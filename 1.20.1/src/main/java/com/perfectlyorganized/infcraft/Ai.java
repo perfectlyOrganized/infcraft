@@ -19,20 +19,91 @@ public class Ai {
     private static final int MAX_RETRIES = 4;
     private static final Duration RETRY_DELAY = Duration.ofSeconds(2);
     private static final String URL = "https://generativelanguage.googleapis.com/v1beta/models/" + Config.aiModel + ":generateContent?key=";
-    public static CompletableFuture<Optional<AIResponse>> callAPI(String saveString) {
+    public static CompletableFuture<Optional<ItemCombinationResponse>> combineWithAI(String saveString) {
         if (Config.geminiAPIToken == null || Config.geminiAPIToken.trim().isEmpty()) {
             InfCraft.LOGGER.warn("Gemini API key is not configured! Check your config file.");
             return CompletableFuture.completedFuture(Optional.empty());
         }
         
-        return callAPIWithRetry(saveString, new AtomicInteger(0));
+        return callAPIWithRetry(saveString, new AtomicInteger(0), ItemCombinationResponse.class);
     }
-    private static CompletableFuture<Optional<AIResponse>> callAPIWithRetry(String saveString, AtomicInteger retryCount) {
+    public static CompletableFuture<Optional<PotionCombinationResponse>> combinePotionWithAI(String saveString) {
+        if (Config.geminiAPIToken == null || Config.geminiAPIToken.trim().isEmpty()) {
+            InfCraft.LOGGER.warn("Gemini API key is not configured! Check your config file.");
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        
+        return callAPIWithRetry(saveString, new AtomicInteger(0), PotionCombinationResponse.class);
+    }
+    private static <T extends Object> CompletableFuture<Optional<T>> callAPIWithRetry(String input, AtomicInteger retryCount, Class<T> responseType) {
         HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(30))
                 .build();
-                
-        String requestBody = createRequestBody(saveString);
+        String prompt = "";
+        String schema = "";
+        if (responseType == ItemCombinationResponse.class) {
+            prompt = Config.prompt;
+            schema = """
+                   "properties": {
+                        "id": {
+                            "type": "string",
+                            "description": "Namespace:ItemID of the item."
+                        },
+                        "count": {
+                            "type": "integer",
+                            "description": "Count of the item from 1 to 64."
+                        },
+                        "reason": {
+                            "type": "string",
+                            "description": "The explanation why this is the right item."
+                        }
+                    },
+                    "required": ["id", "count"]
+                    """;
+        }
+        if (responseType == PotionCombinationResponse.class) {
+            prompt = Config.potionPrompt;
+            schema = """
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "description": "Namespace:PotionID of the potion."
+                        },
+                        "name": {
+                            "type": "string",
+                            "description": "Name of the potion."
+                        },
+                        "effects": {
+                            "type": "array",
+                            "description": "Effects of the potion.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "description": "Namespace:PotionEffectID of the effect."
+                                    },
+                                    "duration": {
+                                        "type": "integer",
+                                        "description": "Duration of the effect in seconds."
+                                    },
+                                    "amplifier": {
+                                        "type": "integer",
+                                        "description": "Amplifier of the effect."
+                                    },
+                                },
+                                "required": ["id", "duration", "amplifier"]
+                            },
+                        },
+                        "type": {
+                            "type": "string",
+                            "description": "Type of the potion. Can be SPLASH | LINGERING | INSTANT"
+                        }
+                    },
+                    "required": ["id", "name", "effects", "type"]
+                    """;
+        }
+        String requestBody = createRequestBody(prompt, input, schema);
         
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(URL + Config.geminiAPIToken))
@@ -57,7 +128,7 @@ public class Ai {
                                 .getAsJsonArray("parts")
                                 .get(0).getAsJsonObject()
                                 .get("text").getAsString();
-                        AIResponse aiResponse = builder.fromJson(innerJsonText, AIResponse.class);
+                        T aiResponse = builder.fromJson(innerJsonText, responseType);
                         return CompletableFuture.completedFuture(Optional.of(aiResponse));
                     } catch (Exception e) {
                         System.err.println("Error parsing API response: " + e.getMessage());
@@ -75,7 +146,7 @@ public class Ai {
                                 return Optional.empty();
                             }
                             retryCount.incrementAndGet();
-                            return callAPIWithRetry(saveString, retryCount).join();
+                            return callAPIWithRetry(input, retryCount, responseType).join();
                     });
                 } else {
                         // Final failure case
@@ -87,7 +158,7 @@ public class Ai {
 
       
     }
-       private static String createRequestBody(String saveString) {
+       private static String createRequestBody(String systemInstruction,String saveString, String schema) {
         return """
             {    
             "system_instruction": {
@@ -109,25 +180,11 @@ public class Ai {
                 "responseMimeType": "application/json",
                 "responseJsonSchema": {
                     "type": "object",
-                    "properties": {
-                        "id": {
-                            "type": "string",
-                            "description": "Namespace:ItemID of the item."
-                        },
-                        "count": {
-                            "type": "integer",
-                            "description": "Count of the item from 1 to 64."
-                        },
-                        "reason": {
-                            "type": "string",
-                            "description": "The explanation why this is the right item."
-                        }
-                    },
-                    "required": ["id", "count"]
+                    %s
                 }
             }
         }
-        """.formatted(escapeJson(Config.prompt + "\n" + Util.getAllItems(Optional.of(Config.outputBlacklist))), escapeJson(saveString), Config.aiTemperature);
+        """.formatted(escapeJson(systemInstruction + "\n" + Util.getAllItems(Optional.of(Config.outputBlacklist))), escapeJson(saveString), Config.aiTemperature, schema);
     }
 
     private static String escapeJson(String text) {

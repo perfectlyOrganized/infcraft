@@ -1,6 +1,7 @@
 package com.perfectlyorganized.infcraft;
 
 import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -12,6 +13,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PotionItem;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.PotionUtils;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -21,6 +25,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 
 public class Util {
     /**
@@ -66,7 +73,9 @@ public class Util {
             }
         }
     }
-   
+    public static Boolean isItemPotion(Item item) {
+        return item instanceof PotionItem;
+    }
     public static Collection<MobEffect> getAllPotionEffects() {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
 
@@ -107,7 +116,7 @@ public class Util {
         return output.toString();
     }
 
-    public static AIResponse getRandomItemResult() {
+    public static ItemCombinationResponse getRandomItemResult() {
         List<Item> allItems = ForgeRegistries.ITEMS.getValues().stream()
         .filter(Objects::nonNull) // Filter out null items
         .collect(Collectors.toList());
@@ -118,7 +127,7 @@ public class Util {
 
         String namespace = registryName.getNamespace();
         String itemId = registryName.getPath();
-        return new AIResponse(1, namespace + ":" + itemId);
+        return new ItemCombinationResponse(1, namespace + ":" + itemId);
     }
 
     public static String getItemDisplayName(Item item) {
@@ -140,6 +149,24 @@ public class Util {
     }
 
     public static String getCombinationString(ItemEntity itemEntity) {
+        if (isItemPotion(itemEntity.getItem().getItem())) {
+            Potion potion = PotionUtils.getPotion(itemEntity.getItem());
+            JsonArray effectsArray = new JsonArray();
+            for (MobEffectInstance effect : potion.getEffects()) {
+                JsonObject effectJson = new JsonObject();
+                String effectName = ForgeRegistries.MOB_EFFECTS.getKey(effect.getEffect()).getPath();
+                String effectNamespace = ForgeRegistries.MOB_EFFECTS.getKey(effect.getEffect()).getNamespace();
+                effectJson.addProperty("id", effectNamespace + ":" + effectName);
+                effectJson.addProperty("strength", effect.getAmplifier() + 1); // Amplifier 0 = strength 1
+                effectJson.addProperty("duration", effect.getDuration());
+                effectsArray.add(effectJson);
+            }
+            JsonObject root = new JsonObject();
+            root.addProperty("id", getItemId(itemEntity));
+            root.addProperty("name", itemEntity.getItem().getHoverName().getString());
+            root.add("effects", effectsArray);
+            return root.toString();
+        }
         return String.format("{\"name\": \"%s\", \"id\": \"%s\", \"count\": %d}",
             itemEntity.getItem().getHoverName().getString(),
             getItemId(itemEntity.getItem().getItem()),
