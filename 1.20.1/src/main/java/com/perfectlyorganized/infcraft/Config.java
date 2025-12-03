@@ -20,8 +20,8 @@ public class Config
     public static final ForgeConfigSpec.ConfigValue<String> AI_PROMPT;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> OUTPUT_BLACKLIST;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> INPUT_BLACKLIST;
-    public static final ForgeConfigSpec.ConfigValue<Float> AI_TEMPERATURE;
-    public static final ForgeConfigSpec.ConfigValue<Float> CHANCE_OF_RANDOM; 
+    public static final ForgeConfigSpec.ConfigValue<Double> AI_TEMPERATURE;
+    public static final ForgeConfigSpec.ConfigValue<Double> CHANCE_OF_RANDOM; 
     public static final ForgeConfigSpec.ConfigValue<String> AI_MODEL;
     static {
         GEMINI_API_TOKEN = BUILDER
@@ -95,10 +95,10 @@ public class Config
             .define("output_blacklist", List.of("stairs", "slab", "dye", "enchanted book", "uncraftable", "waxed", "block of", "air"));
         AI_TEMPERATURE = BUILDER
             .comment("AI Temperature" )
-            .define("ai_temperature", 0.7f);
+            .define("ai_temperature", 0.7d);
         CHANCE_OF_RANDOM = BUILDER
             .comment("Chance of random item" )
-            .define("chance_of_random", 0.05f);
+            .define("chance_of_random", 0.05d);
         AI_MODEL = BUILDER
             .comment("AI Model" )
             .define("ai_model", "gemini-2.0-flash");
@@ -110,8 +110,8 @@ public class Config
     public static String prompt = "";
     public static List<? extends String> inputBlacklist = List.of();
     public static List<? extends String> outputBlacklist = List.of();
-    public static float aiTemperature = 0.7f;
-    public static float chanceOfRandom = 0.05f;
+    public static Double aiTemperature = 0.7d;
+    public static Double chanceOfRandom = 0.05d;
     public static String aiModel = "gemini-2.0-flash";
 
     public static final Path configDir = FMLPaths.CONFIGDIR.get();

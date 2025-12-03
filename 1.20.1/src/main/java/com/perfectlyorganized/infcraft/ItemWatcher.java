@@ -91,7 +91,9 @@ public class ItemWatcher {
                 }
 
                 Tuple<ItemEntity, ItemEntity> combination = combinationOrOptional.get();
+                String equation = Util.getItemId(combination.getA().getItem().getItem()) + " + " + Util.getItemId(combination.getB().getItem().getItem());
                 
+
                 String saveString = Util.getCombinationString(combination.getA()) + ", " + Util.getCombinationString(combination.getB());
                 Optional<AIResponse> itemResult = Optional.empty();
                 try {
@@ -107,11 +109,15 @@ public class ItemWatcher {
                 }
 
                 if (!itemResult.isPresent()) {
+                    MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+                    server.getPlayerList().broadcastSystemMessage(Component.literal("Thinking about " + equation + "..."), false);
                     if (Math.random() < Config.chanceOfRandom) {
                         itemResult = Optional.ofNullable(Util.getRandomItemResult());
+                        server.getPlayerList().broadcastSystemMessage(Component.literal(equation + " = " + itemResult.get().id), false);
                     } else {
                         Ai.callAPI(saveString).thenAccept(result -> {
-                            if (result.isPresent()) {
+                            if (result.isPresent() && combination.getA().isAlive() && combination.getB().isAlive()) {
+                                server.getPlayerList().broadcastSystemMessage(Component.literal(equation + " = " + result.get().id), false);
                                 replaceItems(result.get(), combination, saveString, false);
                             }
                             processing = false;
@@ -120,10 +126,11 @@ public class ItemWatcher {
                     }
                 }
 
-                if (!itemResult.isPresent()) {
+                if (!combination.getA().isAlive() || !combination.getB().isAlive() ||!itemResult.isPresent()) {
                     processing = false;
                     return;
                 }
+                
                 AIResponse result = itemResult.get();
 
                 replaceItems(result, combination, saveString, true);
@@ -165,7 +172,7 @@ public class ItemWatcher {
 
             MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
             if (server != null && !saved && result.reason != null) {
-                server.getPlayerList().broadcastSystemMessage(Component.literal(result.reason), false);
+                //server.getPlayerList().broadcastSystemMessage(Component.literal(result.reason), false);
             }
         }
     }
